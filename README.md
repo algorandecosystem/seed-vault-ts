@@ -1,4 +1,4 @@
-# @algorandecosystem/seed-vault
+# @mithiraj/seed-vault
 
 React Native `KeyStore` implementation backed by Algorand Seed Vault. It replaces the local `WithKeyStore` extension while preserving the Wallet Provider keystore surface; private key material remains in the Seed Vault service.
 
@@ -7,7 +7,7 @@ This is the first migration step, targeting the current Wallet Provider canary A
 ## Install
 
 ```sh
-pnpm add @algorandecosystem/seed-vault
+pnpm add @mithiraj/seed-vault
 ```
 
 The host application must provide the package's peer dependencies, including the same single runtime instance of `@algorandfoundation/keystore-core` and `@algorandfoundation/wallet-provider` used by its other extensions. React Native autolinks the Android module; rebuild the Android app after installation. No iOS native module is provided.
@@ -21,7 +21,7 @@ import { Provider } from "@algorandfoundation/wallet-provider";
 import {
   createSeedVaultServiceBinding,
   WithSeedVaultKeyStore,
-} from "@algorandecosystem/seed-vault";
+} from "@mithiraj/seed-vault";
 
 const binding = createSeedVaultServiceBinding();
 if (!(await binding.isAvailable())) {
@@ -53,10 +53,10 @@ await provider.key.store.ready;
 
 ## Accounts integration
 
-The optional accounts bridge is available from the `@algorandecosystem/seed-vault/accounts` subpath. Install `@algorandfoundation/accounts-store` in applications that use it, then add `WithAccountsSeedVault` after the keystore and account-store extensions. Resolve each account address using the service binding:
+The optional accounts bridge is available from the `@mithiraj/seed-vault/accounts` subpath. Install `@algorandfoundation/accounts-store` in applications that use it, then add `WithAccountsSeedVault` after the keystore and account-store extensions. Resolve each account address using the service binding:
 
 ```typescript
-import { WithAccountsSeedVault } from "@algorandecosystem/seed-vault/accounts";
+import { WithAccountsSeedVault } from "@mithiraj/seed-vault/accounts";
 
 const WalletProvider = Provider.withExtensions([
   WithSeedVaultKeyStore,
