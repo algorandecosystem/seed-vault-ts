@@ -1,12 +1,12 @@
 {
-  "name": "@algorandecosystem/seed-vault",
+  "name": "@mithiraj/seed-vault",
   "version": "0.1.0",
   "description": "React Native Seed Vault keystore for Wallet Provider",
   "license": "MIT",
   "author": "Algorand Ecosystem",
   "repository": {
     "type": "git",
-    "url": "https://github.com/algorandecosystem/seed-vault-ts.git"
+    "url": "git+https://github.com/mithiraj95/seed-vault-ts.git"
   },
   "type": "module",
   "sideEffects": false,
@@ -37,8 +37,7 @@
     }
   },
   "publishConfig": {
-    "access": "public",
-    "provenance": true
+    "access": "public"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
