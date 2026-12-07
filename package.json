@@ -45,7 +45,19 @@
     "lint": "oxlint src",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "pack": "npm pack"
+    "pack": "npm pack",
+    "release": "semantic-release",
+    "release:dry-run": "semantic-release --dry-run"
+  },
+  "release": {
+    "branches": [
+      {
+        "name": "main",
+        "prerelease": "canary",
+        "channel": "next"
+      },
+      "release"
+    ]
   },
   "peerDependencies": {
     "@algorandfoundation/accounts-store": ">=1.0.0-canary.3 <2.0.0",
@@ -75,12 +87,13 @@
     "@algorandfoundation/log-store": "1.0.0-canary.4",
     "@algorandfoundation/wallet-provider": "1.0.0-canary.6",
     "@scure/base": "^1.2.6",
-    "@types/node": "^20.19.39",
     "@tanstack/store": "0.11.2",
+    "@types/node": "^20.19.39",
     "before-after-hook": "^4.0.0",
     "falcon-1024": "0.2.0",
     "oxlint": "^1.57.0",
     "react-native": "0.81.5",
+    "semantic-release": "^26.0.1",
     "typescript": "^5.9.3",
     "vitest": "^3.2.4"
   },
