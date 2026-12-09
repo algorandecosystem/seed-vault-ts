@@ -3,7 +3,7 @@ export default {
     platforms: {
       android: {
         sourceDir: "./android",
-        packageImportPath: "import com.algorandecosystem.seedvault.SeedVaultServicePackage;",
+        packageImportPath: "import eco.algorand.seedvault.SeedVaultServicePackage;",
         packageInstance: "new SeedVaultServicePackage()",
       },
       ios: null,

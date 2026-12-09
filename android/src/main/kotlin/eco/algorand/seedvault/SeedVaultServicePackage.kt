@@ -1,4 +1,4 @@
-package com.algorandecosystem.seedvault
+package eco.algorand.seedvault
 
 import com.facebook.react.BaseReactPackage
 import com.facebook.react.bridge.NativeModule

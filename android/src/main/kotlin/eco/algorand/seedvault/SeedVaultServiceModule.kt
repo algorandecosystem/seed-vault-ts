@@ -1,4 +1,4 @@
-package com.algorandecosystem.seedvault
+package eco.algorand.seedvault
 
 import android.app.Activity
 import android.content.Intent
@@ -10,9 +10,8 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.modules.core.PermissionAwareActivity
 import com.facebook.react.modules.core.PermissionListener
-import com.algorandecosystem.seedvault.NativeSeedVaultServiceSpec
-import com.michaeltchuang.seedvault.sdk.SeedVaultServiceConstants
-import com.michaeltchuang.seedvault.sdk.client.SeedVaultServiceClient
+import io.github.michaeltchuangllc.seedvault.sdk.SeedVaultServiceConstants
+import io.github.michaeltchuangllc.seedvault.sdk.client.SeedVaultServiceClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
