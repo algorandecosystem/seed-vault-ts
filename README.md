@@ -91,8 +91,8 @@ Signing defaults to opaque bytes. `signTransaction` returns the signed transacti
 ## Android requirements and limitations
 
 - React Native 0.81 or later with the New Architecture enabled; the service bridge is a TurboModule.
-- Android `compileSdk` 37 and Build Tools 37, matching the published `seed-vault-sdk:0.0.4` AAR metadata. The host must build with JDK 21; Java/Kotlin output remains targeted to Java 17.
-- The SDK AAR was built with Kotlin 2.4.0 and declares a minimum SDK of 34. Pera currently targets Kotlin 2.2.10 and `minSdk` 29. This module keeps the SDK dependency as `implementation`, skips only the metadata-version check while compiling this adapter, and declares `tools:overrideLibrary` for the SDK so the host can retain `minSdk` 29. The app manifest merge and the library compile have been verified in a scratch React Native host; the Kotlin metadata flag does not certify binary compatibility, and devices below API 34 need runtime validation.
+- Android `compileSdk` 37.2 and Build Tools 37, matching the published `io.github.michaeltchuangllc.seedvault:seed-vault-sdk:2026.4.0` AAR metadata. A test host on Android Gradle plugin 8.11 also built with `compileSdk` 37, but newer plugin versions may enforce the minor version. The host must build with JDK 21; Java/Kotlin output remains targeted to Java 17.
+- The SDK AAR was built with Kotlin 2.5.0 and declares a minimum SDK of 34. Pera currently targets Kotlin 2.2.10 and `minSdk` 29. This module keeps the SDK dependency as `implementation`, skips only the metadata-version check while compiling this adapter, and declares `tools:overrideLibrary` for the SDK so the host can retain `minSdk` 29. A host on an older Kotlin version must also pin `kotlin-stdlib` to its own version and pass `-Xskip-metadata-version-check` to every Kotlin compile task, or its own Kotlin code fails to compile. The Kotlin metadata flag does not certify binary compatibility, and devices below API 34 need runtime validation.
 - The Seed Vault service app must be installed. `authorize()` requests the dangerous `ACCESS_SEED_VAULT` Android permission and then launches the service's app-authorization screen. Each human-sign request launches the appropriate confirmation activity; automatic-sign keys are retried through confirmation if the service rejects an unattended sign for security reasons.
 - On iOS or when the service app is missing, `isAvailable()` returns `false`; `ready` rejects with `SeedVaultUnavailableError`. Native signing has only been compile-verified; no service-equipped emulator or device flow is included here.
 - Local signature verification for Falcon-1024 requires the optional `falcon-1024` peer dependency. Signing itself is performed by Seed Vault.
@@ -108,4 +108,4 @@ This package deliberately uses the existing canary keystore contract and does no
 
 ## License review
 
-The repository's existing package license is MIT. The migrated source package was marked Apache-2.0, and the Android adapter links `seed-vault-sdk:0.0.4`, which is declared GPL-3.0. This release has not changed the repository license; review source notices and the SDK's copyleft implications before distributing the Android package.
+The repository's existing package license is MIT. 
