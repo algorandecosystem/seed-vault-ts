@@ -108,4 +108,4 @@ This package deliberately uses the existing canary keystore contract and does no
 
 ## License review
 
-The repository's existing package license is MIT. 
+The repository's existing package license is MIT.

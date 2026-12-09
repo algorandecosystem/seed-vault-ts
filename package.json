@@ -33,7 +33,7 @@
     "type": "modules",
     "jsSrcsDir": "src/service",
     "android": {
-      "javaPackageName": "com.algorandecosystem.seedvault"
+      "javaPackageName": "eco.algorand.seedvault"
     }
   },
   "publishConfig": {

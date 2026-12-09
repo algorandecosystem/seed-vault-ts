@@ -15,11 +15,11 @@ fun extInt(name: String): Int? =
 
 react {
   libraryName.set("SeedVaultServiceSpec")
-  codegenJavaPackageName.set("com.algorandecosystem.seedvault")
+  codegenJavaPackageName.set("eco.algorand.seedvault")
 }
 
 android {
-  namespace = "com.algorandecosystem.seedvault"
+  namespace = "eco.algorand.seedvault"
 
   // seed-vault-sdk declares API 37.2 as its minimum compile SDK.
   val hostCompileSdk = extInt("compileSdkVersion")
