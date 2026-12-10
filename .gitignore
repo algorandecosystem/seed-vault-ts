@@ -159,3 +159,6 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# JetBrains IDE
+.idea/

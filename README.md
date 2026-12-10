@@ -88,6 +88,19 @@ const signedTransaction = await provider.key.store.sign(
 
 Signing defaults to opaque bytes. `signTransaction` returns the signed transaction bytes. Transaction batches are confirmed in chunks of at most 16; the adapter detects Seed Vault service versions older than `0.0.4` and falls back to one transaction confirmation at a time. A declined or dismissed approval becomes `SeedVaultRejectedError`; generate, import, export of private material, and removal are not supported because keys are created and managed in the vault.
 
+## Solana Mobile Seed Vault
+
+`createSolanaSeedVaultServiceBinding()` exposes the Solana Mobile Seed Vault (Ed25519 accounts) through the same `SeedVaultBinding` interface, backed by the `SolanaSeedVaultService` TurboModule. Key IDs are `<authToken>/<accountId>`, and `binding.address(id)` returns the base58 Solana address. Use it in place of the Algorand binding:
+
+```ts
+import { createSolanaSeedVaultServiceBinding } from "@algorandecosystem/seed-vault";
+
+const binding = createSolanaSeedVaultServiceBinding();
+if (!(await binding.isAvailable())) throw new Error("Solana Seed Vault is not installed");
+```
+
+`keys()` opens the vault's seed authorization screen when it holds seeds this app is not yet authorized for. Transactions and messages are each signed with one vault request; batches are signed one request per payload. Android requires the `com.solanamobile.seedvault.ACCESS_SEED_VAULT` permission, which the module requests at authorization time.
+
 ## Android requirements and limitations
 
 - React Native 0.81 or later with the New Architecture enabled; the service bridge is a TurboModule.

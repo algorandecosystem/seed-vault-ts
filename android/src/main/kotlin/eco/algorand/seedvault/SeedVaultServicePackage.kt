@@ -8,20 +8,26 @@ import com.facebook.react.module.model.ReactModuleInfoProvider
 
 class SeedVaultServicePackage : BaseReactPackage() {
     override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? =
-        if (name == SeedVaultServiceModule.NAME) SeedVaultServiceModule(reactContext) else null
+        when (name) {
+            SeedVaultServiceModule.NAME -> SeedVaultServiceModule(reactContext)
+            SolanaSeedVaultServiceModule.NAME -> SolanaSeedVaultServiceModule(reactContext)
+            else -> null
+        }
 
     override fun getReactModuleInfoProvider(): ReactModuleInfoProvider =
         ReactModuleInfoProvider {
             mapOf(
-                SeedVaultServiceModule.NAME to
-                    ReactModuleInfo(
-                        SeedVaultServiceModule.NAME,
-                        SeedVaultServiceModule::class.java.name,
-                        false,
-                        false,
-                        false,
-                        true,
-                    ),
+                SeedVaultServiceModule.NAME to moduleInfo(
+                    SeedVaultServiceModule.NAME,
+                    SeedVaultServiceModule::class.java.name,
+                ),
+                SolanaSeedVaultServiceModule.NAME to moduleInfo(
+                    SolanaSeedVaultServiceModule.NAME,
+                    SolanaSeedVaultServiceModule::class.java.name,
+                ),
             )
         }
+
+    private fun moduleInfo(name: String, className: String) =
+        ReactModuleInfo(name, className, false, false, false, true)
 }

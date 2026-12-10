@@ -22,6 +22,7 @@ export * from "./extension.ts";
 export * from "./shim.ts";
 export * from "./store.ts";
 export * from "./service/binding.ts";
+export * from "./service/solana.ts";
 export * from "./types.ts";
 
 export default WithSeedVaultKeyStore;
