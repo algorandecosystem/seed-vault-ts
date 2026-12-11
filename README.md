@@ -88,11 +88,24 @@ const signedTransaction = await provider.key.store.sign(
 
 Signing defaults to opaque bytes. `signTransaction` returns the signed transaction bytes. Transaction batches are confirmed in chunks of at most 16; the adapter detects Seed Vault service versions older than `0.0.4` and falls back to one transaction confirmation at a time. A declined or dismissed approval becomes `SeedVaultRejectedError`; generate, import, export of private material, and removal are not supported because keys are created and managed in the vault.
 
+## Solana Mobile Seed Vault
+
+`createSolanaSeedVaultServiceBinding()` exposes the Solana Mobile Seed Vault (Ed25519 accounts) through the same `SeedVaultBinding` interface, backed by the `SolanaSeedVaultService` TurboModule. Key IDs are `<authToken>/<accountId>`, and `binding.address(id)` returns the base58 Solana address. Use it in place of the Algorand binding:
+
+```ts
+import { createSolanaSeedVaultServiceBinding } from "@algorandecosystem/seed-vault";
+
+const binding = createSolanaSeedVaultServiceBinding();
+if (!(await binding.isAvailable())) throw new Error("Solana Seed Vault is not installed");
+```
+
+`keys()` opens the vault's seed authorization screen when it holds seeds this app is not yet authorized for. `sign` signs one transaction or message per approval. `signBatch` signs several payloads of one key under a single approval, split into chunks of the vault's `maxSigningRequests` limit. Messages are signed off-chain and are not broadcast. Android requires the `com.solanamobile.seedvault.ACCESS_SEED_VAULT` permission, which the module requests at authorization time.
+
 ## Android requirements and limitations
 
 - React Native 0.81 or later with the New Architecture enabled; the service bridge is a TurboModule.
 - Android `compileSdk` 37.2 and Build Tools 37, matching the published `io.github.michaeltchuangllc.seedvault:seed-vault-sdk:2026.4.0` AAR metadata. A test host on Android Gradle plugin 8.11 also built with `compileSdk` 37, but newer plugin versions may enforce the minor version. The host must build with JDK 21; Java/Kotlin output remains targeted to Java 17.
-- The SDK AAR was built with Kotlin 2.5.0 and declares a minimum SDK of 34. Pera currently targets Kotlin 2.2.10 and `minSdk` 29. This module keeps the SDK dependency as `implementation`, skips only the metadata-version check while compiling this adapter, and declares `tools:overrideLibrary` for the SDK so the host can retain `minSdk` 29. A host on an older Kotlin version must also pin `kotlin-stdlib` to its own version and pass `-Xskip-metadata-version-check` to every Kotlin compile task, or its own Kotlin code fails to compile. The Kotlin metadata flag does not certify binary compatibility, and devices below API 34 need runtime validation.
+- The SDK AAR was built with Kotlin 2.5.0 and declares a minimum SDK of 34. Pera currently targets Kotlin 2.2.10 and `minSdk` 29. This module keeps the SDK dependency as `implementation`, skips only the metadata-version check while compiling this adapter, and declares `tools:overrideLibrary` for the SDK so the host can retain `minSdk` 29. A host on an older Kotlin compiler must pass `-Xskip-metadata-version-check` to every Kotlin compile task, or its own Kotlin code fails to compile against the SDK's Kotlin 2.5.0 stdlib. It must not downgrade `kotlin-stdlib` below 2.5.0: the SDK's coroutines code needs classes that only newer stdlib versions have, and an older stdlib crashes at runtime with `NoClassDefFoundError: kotlin.coroutines.jvm.internal.TailCallAsyncStackTraceEntryKt` the first time the service binds. The Kotlin metadata flag does not certify binary compatibility, and devices below API 34 need runtime validation.
 - The Seed Vault service app must be installed. `authorize()` requests the dangerous `ACCESS_SEED_VAULT` Android permission and then launches the service's app-authorization screen. Each human-sign request launches the appropriate confirmation activity; automatic-sign keys are retried through confirmation if the service rejects an unattended sign for security reasons.
 - On iOS or when the service app is missing, `isAvailable()` returns `false`; `ready` rejects with `SeedVaultUnavailableError`. Native signing has only been compile-verified; no service-equipped emulator or device flow is included here.
 - Local signature verification for Falcon-1024 requires the optional `falcon-1024` peer dependency. Signing itself is performed by Seed Vault.

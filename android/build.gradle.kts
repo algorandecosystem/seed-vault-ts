@@ -48,6 +48,5 @@ kotlin {
 
 dependencies {
   implementation("com.facebook.react:react-android")
-  implementation("io.github.michaeltchuangllc.seedvault:seed-vault-sdk:2026.4.0")
-  implementation("com.solanamobile:seedvault-wallet-sdk:0.4.0")
+  implementation("io.github.michaeltchuangllc.seedvault:seed-vault-sdk:2026.4.1")
 }

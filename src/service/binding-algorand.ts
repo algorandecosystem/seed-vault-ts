@@ -6,10 +6,10 @@ import type {
   SeedVaultKey,
   SeedVaultSignRequest,
 } from "../types.ts";
-import NativeSeedVaultService, { type SeedVaultServiceModule } from "./NativeSeedVaultService.ts";
+import NativeAlgorandSeedVaultService, { type AlgorandSeedVaultServiceModule } from "./NativeAlgorandSeedVaultService.ts";
+import { decodeBase64, encodeBase64, invokeNative, isSecurityRejection, toError } from "./utils.ts";
 
 const MAX_BATCH_SIZE = 16;
-const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 interface NativeAccount {
   index: number;
@@ -32,73 +32,6 @@ interface SeedVaultServiceBinding extends Omit<SeedVaultBinding, "signBatch"> {
   address(id: string): string | undefined;
 }
 
-function encodeBase64(bytes: Uint8Array): string {
-  let encoded = "";
-  for (let index = 0; index < bytes.length; index += 3) {
-    const first = bytes[index] as number;
-    const second = bytes[index + 1];
-    const third = bytes[index + 2];
-    encoded += BASE64_ALPHABET[first >> 2];
-    encoded += BASE64_ALPHABET[((first & 3) << 4) | ((second ?? 0) >> 4)];
-    encoded += second === undefined ? "=" : BASE64_ALPHABET[((second & 15) << 2) | ((third ?? 0) >> 6)];
-    encoded += third === undefined ? "=" : BASE64_ALPHABET[third & 63];
-  }
-  return encoded;
-}
-
-function decodeBase64(encoded: string): Uint8Array {
-  if (encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) {
-    throw new TypeError("Seed Vault returned invalid base64 data");
-  }
-
-  const padding = encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0;
-  const bytes = new Uint8Array((encoded.length / 4) * 3 - padding);
-  let outputIndex = 0;
-  for (let index = 0; index < encoded.length; index += 4) {
-    const first = BASE64_ALPHABET.indexOf(encoded[index] as string);
-    const second = BASE64_ALPHABET.indexOf(encoded[index + 1] as string);
-    const third = encoded[index + 2] === "=" ? 0 : BASE64_ALPHABET.indexOf(encoded[index + 2] as string);
-    const fourth = encoded[index + 3] === "=" ? 0 : BASE64_ALPHABET.indexOf(encoded[index + 3] as string);
-    bytes[outputIndex++] = (first << 2) | (second >> 4);
-    if (outputIndex < bytes.length) bytes[outputIndex++] = ((second & 15) << 4) | (third >> 2);
-    if (outputIndex < bytes.length) bytes[outputIndex++] = ((third & 3) << 6) | fourth;
-  }
-  return bytes;
-}
-
-function toError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error));
-}
-
-function isUnavailableRejection(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "E_SEED_VAULT_UNAVAILABLE"
-  );
-}
-
-async function invokeNative<T>(operation: () => Promise<T>): Promise<T> {
-  try {
-    return await operation();
-  } catch (error) {
-    if (isUnavailableRejection(error)) {
-      throw new SeedVaultUnavailableError("Seed Vault service is not available", toError(error));
-    }
-    throw error;
-  }
-}
-
-function isSecurityRejection(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    (("code" in error && error.code === "E_SEED_VAULT_SECURITY") ||
-      ("name" in error && error.name === "SecurityException"))
-  );
-}
-
 function decodeSeeds(json: string): NativeSeed[] {
   const value: unknown = JSON.parse(json);
   if (!Array.isArray(value)) throw new TypeError("Seed Vault returned an invalid seed list");
@@ -111,13 +44,13 @@ function decodeSeeds(json: string): NativeSeed[] {
  * private to this binding and are exposed only through `address()`.
  */
 export function createSeedVaultServiceBinding(options: {
-  nativeModule?: SeedVaultServiceModule | null;
+  nativeModule?: AlgorandSeedVaultServiceModule | null;
 } = {}): SeedVaultServiceBinding {
-  const nativeModule = options.nativeModule === undefined ? NativeSeedVaultService : options.nativeModule;
+  const nativeModule = options.nativeModule === undefined ? NativeAlgorandSeedVaultService : options.nativeModule;
   const addresses = new Map<string, string>();
   const accounts = new Map<string, NativeAccount>();
 
-  const requireModule = (): SeedVaultServiceModule => {
+  const requireModule = (): AlgorandSeedVaultServiceModule => {
     if (!nativeModule) throw new SeedVaultUnavailableError("native service module is not installed");
     return nativeModule;
   };
@@ -129,7 +62,7 @@ export function createSeedVaultServiceBinding(options: {
   };
 
   const confirm = async (
-    module: SeedVaultServiceModule,
+    module: AlgorandSeedVaultServiceModule,
     account: NativeAccount,
     data: Uint8Array,
     intent: SeedVaultIntent,
@@ -167,7 +100,7 @@ export function createSeedVaultServiceBinding(options: {
   };
 
   const confirmTransactions = async (
-    module: SeedVaultServiceModule,
+    module: AlgorandSeedVaultServiceModule,
     account: NativeAccount,
     transactions: Uint8Array[],
   ): Promise<boolean> => {
@@ -193,7 +126,7 @@ export function createSeedVaultServiceBinding(options: {
   };
 
   const signTransactions = async (
-    module: SeedVaultServiceModule,
+    module: AlgorandSeedVaultServiceModule,
     account: NativeAccount,
     transactions: Uint8Array[],
   ): Promise<Uint8Array[] | null> => {

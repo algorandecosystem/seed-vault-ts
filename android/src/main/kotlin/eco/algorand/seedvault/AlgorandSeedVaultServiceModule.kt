@@ -23,9 +23,9 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-class SeedVaultServiceModule(
+class AlgorandSeedVaultServiceModule(
     private val reactContext: ReactApplicationContext,
-) : NativeSeedVaultServiceSpec(reactContext), ActivityEventListener {
+) : NativeAlgorandSeedVaultServiceSpec(reactContext), ActivityEventListener {
     private val client = SeedVaultServiceClient(reactContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pendingActivityPromises = ConcurrentHashMap<Int, Promise>()
@@ -264,7 +264,7 @@ class SeedVaultServiceModule(
     }
 
     companion object {
-        const val NAME = "SeedVaultService"
+        const val NAME = "AlgorandSeedVaultService"
         private const val REQUEST_CODE_START = 0x5E00
         private const val ERROR_SECURITY = "E_SEED_VAULT_SECURITY"
         private const val ERROR_INVALID_REQUEST = "E_SEED_VAULT_INVALID_REQUEST"

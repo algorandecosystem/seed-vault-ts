@@ -21,7 +21,8 @@ export * from "./errors.ts";
 export * from "./extension.ts";
 export * from "./shim.ts";
 export * from "./store.ts";
-export * from "./service/binding.ts";
+export * from "./service/binding-algorand.ts";
+export * from "./service/binding-solana.ts";
 export * from "./types.ts";
 
 export default WithSeedVaultKeyStore;
