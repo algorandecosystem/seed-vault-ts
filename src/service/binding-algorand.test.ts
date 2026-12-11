@@ -11,8 +11,8 @@ import { describe, expect, it } from "vitest";
 
 import { createSeedVaultKeyStore } from "../engine.ts";
 import { SeedVaultRejectedError, SeedVaultUnavailableError } from "../errors.ts";
-import { createSeedVaultServiceBinding } from "./binding.ts";
-import type { SeedVaultServiceModule } from "./NativeSeedVaultService.ts";
+import { createSeedVaultServiceBinding } from "./binding-algorand.ts";
+import type { AlgorandSeedVaultServiceModule } from "./NativeAlgorandSeedVaultService.ts";
 
 const seed = {
   id: "42",
@@ -35,7 +35,7 @@ const seed = {
   ],
 };
 
-function createNativeModule(overrides: Partial<SeedVaultServiceModule> = {}): SeedVaultServiceModule {
+function createNativeModule(overrides: Partial<AlgorandSeedVaultServiceModule> = {}): AlgorandSeedVaultServiceModule {
   return {
     isAvailable: vi.fn().mockResolvedValue(true),
     isBatchSupported: vi.fn().mockResolvedValue(true),

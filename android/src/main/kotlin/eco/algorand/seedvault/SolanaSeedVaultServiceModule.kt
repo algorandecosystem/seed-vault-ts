@@ -4,16 +4,16 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.util.Base64
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.modules.core.PermissionAwareActivity
 import com.facebook.react.modules.core.PermissionListener
-import com.solanamobile.seedvault.SigningRequest
-import com.solanamobile.seedvault.Wallet
-import com.solanamobile.seedvault.WalletContractV1
+import io.github.michaeltchuangllc.seedvault.sdk.client.SolanaSeedVaultClient
+import io.github.michaeltchuangllc.seedvault.sdk.domain.model.SeedVaultLimits
+import io.github.michaeltchuangllc.seedvault.sdk.domain.model.SolanaSigningRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,9 +25,14 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
+/**
+ * React Native bridge over the SDK's [SolanaSeedVaultClient] (the Solana Mobile Seed Vault).
+ * The Solana Mobile vault types stay inside the SDK; this module only launches the intents it returns.
+ */
 class SolanaSeedVaultServiceModule(
     private val reactContext: ReactApplicationContext,
 ) : NativeSolanaSeedVaultServiceSpec(reactContext), ActivityEventListener {
+    private val client = SolanaSeedVaultClient(reactContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pendingActivityResults = ConcurrentHashMap<Int, PendingResult>()
     private val nextRequestCode = AtomicInteger(REQUEST_CODE_START)
@@ -44,33 +49,36 @@ class SolanaSeedVaultServiceModule(
     override fun getName(): String = NAME
 
     override fun isAvailable(promise: Promise) {
-        promise.resolve(isVaultInstalled())
+        promise.resolve(SolanaSeedVaultClient.isAvailable(reactContext))
     }
 
     override fun hasUnauthorizedSeeds(promise: Promise) {
-        launchServiceCall(promise) {
-            Wallet.hasUnauthorizedSeedsForPurpose(
-                reactContext,
-                WalletContractV1.PURPOSE_SIGN_SOLANA_TRANSACTION,
-            )
-        }
+        launchServiceCall(promise) { client.getSnapshot().hasUnauthorizedSeeds }
     }
 
     override fun getAuthorizedSeeds(promise: Promise) {
         launchServiceCall(promise) {
-            val seeds = mutableListOf<Pair<Long, String>>()
-            Wallet.getAuthorizedSeeds(reactContext, WalletContractV1.AUTHORIZED_SEEDS_ALL_COLUMNS)?.use {
-                val tokenIndex = it.getColumnIndexOrThrow(WalletContractV1.AUTHORIZED_SEEDS_AUTH_TOKEN)
-                val nameIndex = it.getColumnIndexOrThrow(WalletContractV1.AUTHORIZED_SEEDS_SEED_NAME)
-                while (it.moveToNext()) seeds.add(it.getLong(tokenIndex) to it.getString(nameIndex))
-            }
             JSONArray().apply {
-                seeds.forEach { (authToken, name) ->
+                client.getSnapshot().seeds.forEach { seed ->
                     put(
                         JSONObject().apply {
-                            put("authToken", authToken.toString())
-                            put("name", name)
-                            put("accounts", userWalletAccounts(authToken))
+                            put("authToken", seed.authToken.toString())
+                            put("name", seed.name)
+                            put(
+                                "accounts",
+                                JSONArray().apply {
+                                    seed.accounts.forEach { account ->
+                                        put(
+                                            JSONObject().apply {
+                                                put("id", account.accountId.toString())
+                                                put("address", account.publicKeyEncoded)
+                                                put("name", account.name)
+                                                put("derivationPath", account.derivationPath.toString())
+                                            },
+                                        )
+                                    }
+                                },
+                            )
                         },
                     )
                 }
@@ -79,7 +87,7 @@ class SolanaSeedVaultServiceModule(
     }
 
     override fun authorizeSeed(promise: Promise) {
-        if (!isVaultInstalled()) {
+        if (!SolanaSeedVaultClient.isAvailable(reactContext)) {
             reject(promise, IllegalStateException("Solana Seed Vault is not installed"))
             return
         }
@@ -96,12 +104,9 @@ class SolanaSeedVaultServiceModule(
                 return@requestAccessPermission
             }
             try {
-                launchForResult(
-                    Wallet.authorizeSeed(reactContext, WalletContractV1.PURPOSE_SIGN_SOLANA_TRANSACTION),
-                    promise,
-                ) { resultCode, data ->
+                launchForResult(client.authorizeSeedIntent(), promise) { resultCode, data ->
                     if (resultCode == Activity.RESULT_OK) {
-                        Wallet.onAuthorizeSeedResult(resultCode, data)
+                        client.authorizationResult(resultCode, data)
                         true
                     } else {
                         false
@@ -114,12 +119,73 @@ class SolanaSeedVaultServiceModule(
     }
 
     override fun signMessage(address: String, message: String, promise: Promise) {
-        launchSigning(address, message, isMessage = true, promise)
+        signWithAccount(promise, address) { authToken, path, _ ->
+            launchForResult(client.signMessageIntent(message, authToken, path), promise) { resultCode, data ->
+                if (resultCode == Activity.RESULT_OK) client.messageSignatureResult(resultCode, data) else null
+            }
+        }
     }
 
     override fun signTransaction(address: String, transaction: String, promise: Promise) {
-        launchSigning(address, transaction, isMessage = false, promise)
+        signWithAccount(promise, address) { authToken, path, _ ->
+            launchForResult(client.signingIntent(transaction, authToken, path), promise) { resultCode, data ->
+                if (resultCode == Activity.RESULT_OK) client.signatureResult(resultCode, data) else null
+            }
+        }
     }
+
+    override fun getMaxBatchSize(promise: Promise) {
+        launchServiceCall(promise) { client.getSnapshot().limits.maxSigningRequests }
+    }
+
+    override fun signTransactions(address: String, transactions: ReadableArray, promise: Promise) {
+        signWithAccount(promise, address) { authToken, path, limits ->
+            val requests = signingRequests(transactions, path)
+            launchForResult(client.signTransactionsIntent(authToken, requests, limits), promise) { resultCode, data ->
+                if (resultCode == Activity.RESULT_OK) batchSignaturesJson(client.batchSignatureResult(resultCode, data)) else null
+            }
+        }
+    }
+
+    override fun signMessages(address: String, messages: ReadableArray, promise: Promise) {
+        signWithAccount(promise, address) { authToken, path, limits ->
+            val requests = signingRequests(messages, path)
+            launchForResult(client.signMessagesIntent(authToken, requests, limits), promise) { resultCode, data ->
+                if (resultCode == Activity.RESULT_OK) batchSignaturesJson(client.batchMessageSignatureResult(resultCode, data)) else null
+            }
+        }
+    }
+
+    /** Looks up the authorized account behind [address] and runs [launch] with its seed token, path and the vault limits. */
+    private fun signWithAccount(
+        promise: Promise,
+        address: String,
+        launch: (authToken: Long, path: Uri, limits: SeedVaultLimits) -> Unit,
+    ) {
+        scope.launch {
+            try {
+                val snapshot = client.getSnapshot()
+                val (authToken, path) = snapshot.seeds.firstNotNullOfOrNull { seed ->
+                    seed.accounts.firstOrNull { it.publicKeyEncoded == address }?.let { seed.authToken to it.derivationPath }
+                } ?: throw IllegalArgumentException("No authorized Seed Vault account matches $address")
+                launch(authToken, path, snapshot.limits)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                reject(promise, error)
+            }
+        }
+    }
+
+    private fun signingRequests(payloads: ReadableArray, path: Uri): List<SolanaSigningRequest> =
+        List(payloads.size()) { index ->
+            val payload = requireNotNull(payloads.getString(index)) { "Payload $index must be a base64 string" }
+            SolanaSigningRequest(payload, listOf(path))
+        }
+
+    /** One signature per request: each request is signed by the single account that was asked for. */
+    private fun batchSignaturesJson(signatures: List<List<String>>): String =
+        JSONArray(signatures.map { it.single() }).toString()
 
     override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
         val pending = pendingActivityResults.remove(requestCode) ?: return
@@ -142,104 +208,13 @@ class SolanaSeedVaultServiceModule(
         super.invalidate()
     }
 
-    private fun userWalletAccounts(authToken: Long): JSONArray {
-        val accounts = JSONArray()
-        Wallet.getAccounts(
-            reactContext,
-            authToken,
-            WalletContractV1.ACCOUNTS_ALL_COLUMNS,
-            WalletContractV1.ACCOUNTS_ACCOUNT_IS_USER_WALLET,
-            "1",
-        )?.use {
-            val idIndex = it.getColumnIndexOrThrow(WalletContractV1.ACCOUNTS_ACCOUNT_ID)
-            val pathIndex = it.getColumnIndexOrThrow(WalletContractV1.ACCOUNTS_BIP32_DERIVATION_PATH)
-            val keyIndex = it.getColumnIndexOrThrow(WalletContractV1.ACCOUNTS_PUBLIC_KEY_ENCODED)
-            val nameIndex = it.getColumnIndexOrThrow(WalletContractV1.ACCOUNTS_ACCOUNT_NAME)
-            while (it.moveToNext()) {
-                accounts.put(
-                    JSONObject().apply {
-                        put("id", it.getLong(idIndex).toString())
-                        put("address", it.getString(keyIndex))
-                        put("name", if (it.isNull(nameIndex)) JSONObject.NULL else it.getString(nameIndex))
-                        put("derivationPath", it.getString(pathIndex))
-                    },
-                )
-            }
-        }
-        return accounts
-    }
-
-    private fun findAccount(address: String): Pair<Long, Uri>? {
-        val tokens = mutableListOf<Long>()
-        Wallet.getAuthorizedSeeds(reactContext, arrayOf(WalletContractV1.AUTHORIZED_SEEDS_AUTH_TOKEN))?.use {
-            while (it.moveToNext()) tokens.add(it.getLong(0))
-        }
-        for (token in tokens) {
-            Wallet.getAccounts(
-                reactContext,
-                token,
-                arrayOf(
-                    WalletContractV1.ACCOUNTS_BIP32_DERIVATION_PATH,
-                    WalletContractV1.ACCOUNTS_PUBLIC_KEY_ENCODED,
-                ),
-                WalletContractV1.ACCOUNTS_PUBLIC_KEY_ENCODED,
-                address,
-            )?.use {
-                if (it.moveToNext()) return token to Uri.parse(it.getString(0))
-            }
-        }
-        return null
-    }
-
-    private fun launchSigning(address: String, payload: String, isMessage: Boolean, promise: Promise) {
-        scope.launch {
-            try {
-                val (authToken, path) = findAccount(address)
-                    ?: throw IllegalArgumentException("No authorized Seed Vault account matches $address")
-                val requests = arrayListOf(SigningRequest(decode(payload), listOf(path)))
-                val intent = if (isMessage) {
-                    Wallet.signMessages(reactContext, authToken, requests)
-                } else {
-                    Wallet.signTransactions(reactContext, authToken, requests)
-                }
-                launchForResult(intent, promise) { resultCode, data ->
-                    signatureOf(resultCode, data, isMessage)
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                reject(promise, error)
-            }
-        }
-    }
-
-    private fun signatureOf(resultCode: Int, data: Intent?, isMessage: Boolean): String? {
-        if (resultCode != Activity.RESULT_OK) return null
-        val responses = if (isMessage) {
-            Wallet.onSignMessagesResult(resultCode, data)
-        } else {
-            Wallet.onSignTransactionsResult(resultCode, data)
-        }
-        val signature = responses.singleOrNull()?.signatures?.singleOrNull()
-            ?: throw IllegalStateException("Seed Vault must return exactly one signature")
-        return encode(signature)
-    }
-
-    private fun isVaultInstalled(): Boolean =
-        try {
-            @Suppress("DEPRECATION")
-            reactContext.packageManager.getPackageInfo(VAULT_PACKAGE, 0)
-            true
-        } catch (_: PackageManager.NameNotFoundException) {
-            false
-        }
-
     private fun requestAccessPermission(
         activity: Activity,
         promise: Promise,
         onResult: (Boolean) -> Unit,
     ) {
-        if (activity.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+        val permission = SolanaSeedVaultClient.PERMISSION_ACCESS_SEED_VAULT
+        if (activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
             onResult(true)
             return
         }
@@ -252,7 +227,7 @@ class SolanaSeedVaultServiceModule(
 
         val requestCode = nextRequestCode.getAndIncrement()
         permissionAwareActivity.requestPermissions(
-            arrayOf(PERMISSION),
+            arrayOf(permission),
             requestCode,
             PermissionListener { resultCode, _, grantResults ->
                 if (resultCode != requestCode) {
@@ -300,10 +275,6 @@ class SolanaSeedVaultServiceModule(
         }
     }
 
-    private fun decode(value: String): ByteArray = Base64.decode(value, Base64.DEFAULT)
-
-    private fun encode(value: ByteArray): String = Base64.encodeToString(value, Base64.NO_WRAP)
-
     private fun reject(promise: Promise, error: Exception) {
         val code = when (error) {
             is SecurityException -> ERROR_SECURITY
@@ -315,8 +286,6 @@ class SolanaSeedVaultServiceModule(
 
     companion object {
         const val NAME = "SolanaSeedVaultService"
-        private const val VAULT_PACKAGE = "com.solanamobile.seedvaultimpl"
-        private const val PERMISSION = "com.solanamobile.seedvault.ACCESS_SEED_VAULT"
         private const val REQUEST_CODE_START = 0x5F00
         private const val ERROR_SECURITY = "E_SEED_VAULT_SECURITY"
         private const val ERROR_INVALID_REQUEST = "E_SEED_VAULT_INVALID_REQUEST"

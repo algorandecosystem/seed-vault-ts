@@ -13,11 +13,11 @@ export interface Spec extends TurboModule {
   signTransaction(address: string, transaction: string): Promise<string | null>;
 }
 
-export type SeedVaultServiceModule = Omit<Spec, "confirmSignTransactions" | "isBatchSupported"> & {
+export type AlgorandSeedVaultServiceModule = Omit<Spec, "confirmSignTransactions" | "isBatchSupported"> & {
   isBatchSupported?(): Promise<boolean>;
   confirmSignTransactions?(address: string, transactions: string): Promise<boolean>;
 };
 
-const NativeSeedVaultService: Spec | null = TurboModuleRegistry.get<Spec>("SeedVaultService");
+const NativeAlgorandSeedVaultService: Spec | null = TurboModuleRegistry.get<Spec>("AlgorandSeedVaultService");
 
-export default NativeSeedVaultService;
+export default NativeAlgorandSeedVaultService;

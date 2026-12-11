@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import { SeedVaultUnavailableError } from "../errors.ts";
 import type { SolanaSeedVaultServiceModule } from "./NativeSolanaSeedVaultService.ts";
-import { createSolanaSeedVaultServiceBinding } from "./solana.ts";
+import { createSolanaSeedVaultServiceBinding } from "./binding-solana.ts";
 
 const ADDRESS = "11111111111111111111111111111111";
 
@@ -30,6 +30,13 @@ function createNativeModule(
     authorizeSeed: vi.fn().mockResolvedValue(true),
     signMessage: vi.fn().mockResolvedValue("CQgH"),
     signTransaction: vi.fn().mockResolvedValue("CgsM"),
+    getMaxBatchSize: vi.fn().mockResolvedValue(2),
+    signTransactions: vi.fn(async (_address: string, payloads: string[]) =>
+      JSON.stringify(payloads.map(() => "CgsM")),
+    ),
+    signMessages: vi.fn(async (_address: string, payloads: string[]) =>
+      JSON.stringify(payloads.map(() => "CQgH")),
+    ),
     ...overrides,
   } as SolanaSeedVaultServiceModule;
 }
@@ -76,6 +83,33 @@ describe("Solana Seed Vault service binding", () => {
       new Uint8Array([9, 8, 7]),
     );
     expect(nativeModule.signMessage).toHaveBeenCalledWith(ADDRESS, "AQID");
+  });
+
+  it("signs batches in chunks of the vault limit and routes by intent", async () => {
+    const nativeModule = createNativeModule();
+    const binding = createSolanaSeedVaultServiceBinding({ nativeModule });
+    await binding.keys();
+    const data = [new Uint8Array([1]), new Uint8Array([2]), new Uint8Array([3])];
+
+    const signatures = await binding.signBatch({ id: "7/3", data, intent: "transaction" });
+
+    expect(signatures).toEqual(Array.from({ length: 3 }, () => new Uint8Array([10, 11, 12])));
+    expect(nativeModule.signTransactions).toHaveBeenNthCalledWith(1, ADDRESS, ["AQ==", "Ag=="]);
+    expect(nativeModule.signTransactions).toHaveBeenNthCalledWith(2, ADDRESS, ["Aw=="]);
+
+    await binding.signBatch({ id: "7/3", data: [data[0] as Uint8Array], intent: "bytes" });
+    expect(nativeModule.signMessages).toHaveBeenCalledWith(ADDRESS, ["AQ=="]);
+  });
+
+  it("resolves null for a batch the user rejects", async () => {
+    const binding = createSolanaSeedVaultServiceBinding({
+      nativeModule: createNativeModule({ signTransactions: vi.fn().mockResolvedValue(null) }),
+    });
+    await binding.keys();
+
+    expect(
+      await binding.signBatch({ id: "7/3", data: [new Uint8Array([1])], intent: "transaction" }),
+    ).toBeNull();
   });
 
   it("resolves null when the user rejects", async () => {

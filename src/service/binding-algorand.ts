@@ -6,7 +6,7 @@ import type {
   SeedVaultKey,
   SeedVaultSignRequest,
 } from "../types.ts";
-import NativeSeedVaultService, { type SeedVaultServiceModule } from "./NativeSeedVaultService.ts";
+import NativeAlgorandSeedVaultService, { type AlgorandSeedVaultServiceModule } from "./NativeAlgorandSeedVaultService.ts";
 import { decodeBase64, encodeBase64, invokeNative, isSecurityRejection, toError } from "./utils.ts";
 
 const MAX_BATCH_SIZE = 16;
@@ -44,13 +44,13 @@ function decodeSeeds(json: string): NativeSeed[] {
  * private to this binding and are exposed only through `address()`.
  */
 export function createSeedVaultServiceBinding(options: {
-  nativeModule?: SeedVaultServiceModule | null;
+  nativeModule?: AlgorandSeedVaultServiceModule | null;
 } = {}): SeedVaultServiceBinding {
-  const nativeModule = options.nativeModule === undefined ? NativeSeedVaultService : options.nativeModule;
+  const nativeModule = options.nativeModule === undefined ? NativeAlgorandSeedVaultService : options.nativeModule;
   const addresses = new Map<string, string>();
   const accounts = new Map<string, NativeAccount>();
 
-  const requireModule = (): SeedVaultServiceModule => {
+  const requireModule = (): AlgorandSeedVaultServiceModule => {
     if (!nativeModule) throw new SeedVaultUnavailableError("native service module is not installed");
     return nativeModule;
   };
@@ -62,7 +62,7 @@ export function createSeedVaultServiceBinding(options: {
   };
 
   const confirm = async (
-    module: SeedVaultServiceModule,
+    module: AlgorandSeedVaultServiceModule,
     account: NativeAccount,
     data: Uint8Array,
     intent: SeedVaultIntent,
@@ -100,7 +100,7 @@ export function createSeedVaultServiceBinding(options: {
   };
 
   const confirmTransactions = async (
-    module: SeedVaultServiceModule,
+    module: AlgorandSeedVaultServiceModule,
     account: NativeAccount,
     transactions: Uint8Array[],
   ): Promise<boolean> => {
@@ -126,7 +126,7 @@ export function createSeedVaultServiceBinding(options: {
   };
 
   const signTransactions = async (
-    module: SeedVaultServiceModule,
+    module: AlgorandSeedVaultServiceModule,
     account: NativeAccount,
     transactions: Uint8Array[],
   ): Promise<Uint8Array[] | null> => {

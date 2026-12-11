@@ -1,5 +1,5 @@
 import { SeedVaultUnavailableError } from "../errors.ts";
-import type { SeedVaultBinding, SeedVaultKey } from "../types.ts";
+import type { SeedVaultBatchSignRequest, SeedVaultBinding, SeedVaultKey } from "../types.ts";
 import NativeSolanaSeedVaultService, {
   type SolanaSeedVaultServiceModule,
 } from "./NativeSolanaSeedVaultService.ts";
@@ -21,7 +21,8 @@ interface NativeSeed {
   accounts: NativeAccount[];
 }
 
-interface SolanaSeedVaultServiceBinding extends SeedVaultBinding {
+interface SolanaSeedVaultServiceBinding extends Omit<SeedVaultBinding, "signBatch"> {
+  signBatch(request: SeedVaultBatchSignRequest): Promise<Uint8Array[] | null | undefined>;
   isAvailable(): Promise<boolean>;
   authorize(): Promise<boolean>;
   address(id: string): string | undefined;
@@ -156,6 +157,30 @@ export function createSolanaSeedVaultServiceBinding(options: {
           : module.signMessage(address, encoded),
       );
       return signature === null ? null : decodeBase64(signature);
+    },
+
+    async signBatch(request: SeedVaultBatchSignRequest): Promise<Uint8Array[] | null> {
+      const module = requireModule();
+      const address = requireAddress(request.id);
+      if (request.data.length === 0) return [];
+      const maxBatchSize = Math.max(1, await invokeNative(() => module.getMaxBatchSize()));
+      const encoded = request.data.map(encodeBase64);
+      const signatures: Uint8Array[] = [];
+      for (let index = 0; index < encoded.length; index += maxBatchSize) {
+        const chunk = encoded.slice(index, index + maxBatchSize);
+        const json = await invokeNative(() =>
+          request.intent === "transaction"
+            ? module.signTransactions(address, chunk)
+            : module.signMessages(address, chunk),
+        );
+        if (json === null) return null;
+        const decoded: unknown = JSON.parse(json);
+        if (!Array.isArray(decoded) || decoded.length !== chunk.length) {
+          throw new TypeError("Seed Vault returned an unexpected number of signatures");
+        }
+        signatures.push(...decoded.map((signature) => decodeBase64(String(signature))));
+      }
+      return signatures;
     },
   };
 }
